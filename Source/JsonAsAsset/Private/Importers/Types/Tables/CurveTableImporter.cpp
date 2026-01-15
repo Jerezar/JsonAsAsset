@@ -20,6 +20,8 @@ bool ICurveTableImporter::Import() {
 		DerivedCurveTable->ChangeTableMode(CurveTableMode);
 	}
 
+	GObjectSerializer->ParentAsset = DerivedCurveTable ? DerivedCurveTable : CurveTable;
+
 	/* Loop throughout row data, and deserialize */
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : RowData->Values) {
 		const TSharedPtr<FJsonObject> CurveData = Pair.Value->AsObject();

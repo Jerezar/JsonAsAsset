@@ -23,8 +23,9 @@ public:
     void DeserializeObjectProperties(const TSharedPtr<FJsonObject>& Properties, UObject* Object) const;
 
     void SetExportForDeserialization(const TSharedPtr<FJsonObject>& JsonObject, UObject* Object);
-    void DeserializeExports(TArray<TSharedPtr<FJsonValue>> InExports);
+    void DeserializeExports(TArray<TSharedPtr<FJsonValue>> InExports, bool bResolveOuters = true);
     void DeserializeExport(FUObjectExport& Export, TMap<TSharedPtr<FJsonObject>, UObject*>& ExportsMap);
+    void ResolveExportOuters();
 
     UPROPERTY()
     UObject* ParentAsset;

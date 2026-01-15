@@ -12,6 +12,7 @@ struct FUObjectExport {
 	FName Name;
 	FName Type;
 	FName Outer;
+	FString NamePath;
 
 	/* The json object of the expression, this is not Properties */
 	TSharedPtr<FJsonObject> JsonObject;
@@ -76,24 +77,26 @@ struct FUObjectExportContainer {
 		return nullptr;
 	}
 
-	FUObjectExport Find(const FName Name, const FName Outer) {
-		for (FUObjectExport Export : Exports) {
+	FUObjectExport& Find(const FName Name, const FName Outer) {
+		for (FUObjectExport& Export : Exports) {
 			if (Export.Name == Name && Export.Outer == Outer) {
 				return Export;
 			}
 		}
 
-		return FUObjectExport();
+		static FUObjectExport Dummy;
+		return Dummy;
 	}
 
-	FUObjectExport Find(const int Position) {
-		for (FUObjectExport Export : Exports) {
+	FUObjectExport& Find(const int Position) {
+		for (FUObjectExport& Export : Exports) {
 			if (Export.Position == Position) {
 				return Export;
 			}
 		}
 
-		return FUObjectExport();
+		static FUObjectExport Dummy;
+		return Dummy;
 	}
 
 	UObject* FindRef(const int Position) {
@@ -110,32 +113,34 @@ struct FUObjectExportContainer {
 		return Find(FName(*Name));
 	}
 
-	FUObjectExport Find(const FString& Name, const FString& Outer) {
+	FUObjectExport& Find(const FString& Name, const FString& Outer) {
 		return Find(FName(*Name), FName(*Outer));
 	}
 
-	FUObjectExport FindByType(const FName Type) {
-		for (FUObjectExport Export : Exports) {
+	FUObjectExport& FindByType(const FName Type) {
+		for (FUObjectExport& Export : Exports) {
 			if (Export.Type == Type) {
 				return Export;
 			}
 		}
 
-		return FUObjectExport();
+		static FUObjectExport Dummy;
+		return Dummy;
 	}
 
-	FUObjectExport FindByType(const FString& Type) {
+	FUObjectExport& FindByType(const FString& Type) {
 		return Find(FName(*Type));
 	}
 
-	FUObjectExport FindByType(const FName Type, const FName Outer) {
-		for (FUObjectExport Export : Exports) {
+	FUObjectExport& FindByType(const FName Type, const FName Outer) {
+		for (FUObjectExport& Export : Exports) {
 			if (Export.Type == Type && Export.Outer == Outer) {
 				return Export;
 			}
 		}
 
-		return FUObjectExport();
+		static FUObjectExport Dummy;
+		return Dummy;
 	}
 
 	FUObjectExport FindByType(const FString& Type, const FString& Outer) {

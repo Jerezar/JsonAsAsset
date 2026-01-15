@@ -139,6 +139,19 @@ TMap<FString, TArray<FString>> ImporterTemplatedTypes = {
 };
 
 bool IImporter::ReadExportsAndImport(TArray<TSharedPtr<FJsonValue>> Exports, FString File, const bool bHideNotifications) {
+
+	/* Convert from relative path to full path */
+	if (FPaths::IsRelative(File)) File = FPaths::ConvertRelativePathToFull(File);
+
+	RedirectPath(File);
+
+	FString PackageName = FPaths::GetBaseFilename(File);
+
+	UPackage* LocalOutermostPkg;
+	UPackage* LocalPackage = FAssetUtilities::CreateAssetPackage(PackageName, File, LocalOutermostPkg);
+
+	UE_LOG(LogTemp, Warning, TEXT("import package %s"), *(LocalPackage->GetFName().ToString()));
+
 	for (const TSharedPtr<FJsonValue>& ExportPtr : Exports) {
 		TSharedPtr<FJsonObject> DataObject = ExportPtr->AsObject();
 
@@ -162,13 +175,7 @@ bool IImporter::ReadExportsAndImport(TArray<TSharedPtr<FJsonValue>> Exports, FSt
 		const bool InheritsDataAsset = Class->IsChildOf(UDataAsset::StaticClass());
 		if (!CanImport(Type, false, Class)) continue;
 
-		/* Convert from relative path to full path */
-		if (FPaths::IsRelative(File)) File = FPaths::ConvertRelativePathToFull(File);
-
-		RedirectPath(File);
-
-		UPackage* LocalOutermostPkg;
-		UPackage* LocalPackage = FAssetUtilities::CreateAssetPackage(Name, File, LocalOutermostPkg);
+		
 
 		/* Importer ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 		IImporter* Importer = nullptr;

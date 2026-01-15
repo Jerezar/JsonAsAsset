@@ -9,6 +9,8 @@
 bool IMaterialInstanceConstantImporter::Import() {
 	UMaterialInstanceConstant* MaterialInstanceConstant = NewObject<UMaterialInstanceConstant>(Package, UMaterialInstanceConstant::StaticClass(), *AssetName, RF_Public | RF_Standalone);
 
+	GObjectSerializer->ParentAsset = MaterialInstanceConstant;
+
 	GetObjectSerializer()->DeserializeObjectProperties(RemovePropertiesShared(AssetData,
 	{
 		"CachedReferencedTextures"

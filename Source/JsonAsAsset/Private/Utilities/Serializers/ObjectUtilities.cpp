@@ -50,7 +50,7 @@ void UObjectSerializer::SetExportForDeserialization(const TSharedPtr<FJsonObject
 	ConstructedObjects.Add(JsonObject->GetStringField(TEXT("Name")), Object);
 }
 
-void UObjectSerializer::DeserializeExports(TArray<TSharedPtr<FJsonValue>> InExports) {
+void UObjectSerializer::DeserializeExports(TArray<TSharedPtr<FJsonValue>> InExports, bool bResolveOuters) {
 	PropertySerializer->ExportsContainer.Empty();
 	
 	TMap<TSharedPtr<FJsonObject>, UObject*> ExportsMap;
@@ -87,9 +87,14 @@ void UObjectSerializer::DeserializeExports(TArray<TSharedPtr<FJsonValue>> InExpo
 
 		DeserializeObjectProperties(Properties, Object);
 	}
+
+	if (bResolveOuters) {
+		ResolveExportOuters();
+	}
 }
 
 void UObjectSerializer::DeserializeExport(FUObjectExport& Export, TMap<TSharedPtr<FJsonObject>, UObject*>& ExportsMap) {
+	static FName PlaceholderName = FName("JAA_ExportPlaceholderName");
 	if (Export.Object != nullptr) return;
 	
 	TSharedPtr<FJsonObject> ExportObject = Export.JsonObject;
@@ -121,7 +126,7 @@ void UObjectSerializer::DeserializeExport(FUObjectExport& Export, TMap<TSharedPt
 
 	FString Outer = ExportObject->GetStringField(TEXT("Outer"));
 	UObject* ObjectOuter = nullptr;
-
+	/*
 	if (FUObjectExport& FoundExport = PropertySerializer->ExportsContainer.Find(Outer); FoundExport.JsonObject.IsValid()) {
 		if (FoundExport.Object == nullptr) {
 			DeserializeExport(FoundExport, ExportsMap);
@@ -134,13 +139,13 @@ void UObjectSerializer::DeserializeExport(FUObjectExport& Export, TMap<TSharedPt
 	if (UObject** ConstructedObject = ConstructedObjects.Find(Outer)) {
 		ObjectOuter = *ConstructedObject;
 	}
-
-	if (PathsToNotDeserialize.Contains(Outer + "." + Name)) return;
+	*/
+	//if (PathsToNotDeserialize.Contains(Outer + "." + Name)) return;
 	if (ObjectOuter == nullptr) {
 		ObjectOuter = ParentAsset;
 	}
 
-	UObject* NewUObject = NewObject<UObject>(ObjectOuter, Class, FName(*Name));
+	UObject* NewUObject = NewObject<UObject>(ObjectOuter, Class, MakeUniqueObjectName(ObjectOuter, Class, PlaceholderName));
 
 	if (ExportObject->HasField(TEXT("Properties"))) {
 		TSharedPtr<FJsonObject> Properties = ExportObject->GetObjectField(TEXT("Properties"));
@@ -154,7 +159,46 @@ void UObjectSerializer::DeserializeExport(FUObjectExport& Export, TMap<TSharedPt
 	Export.Object = NewUObject;
 
 	/* Already deserialized */
-	PathsToNotDeserialize.Add(Outer + "." + Name);
+	//PathsToNotDeserialize.Add(Outer + "." + Name);
+}
+
+void UObjectSerializer::ResolveExportOuters()
+{
+	TMap<FString, FUObjectExport*> ObjectsByNamePath;
+	for (FUObjectExport& Export : PropertySerializer->ExportsContainer.Exports) {
+		ObjectsByNamePath.Add({ Export.NamePath, &Export });
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("Reparenting %d exports"), ObjectsByNamePath.Num());
+	
+
+	for (TPair<FString, FUObjectExport*> Entry : ObjectsByNamePath) {
+		UObject* ObjectToRename = Entry.Value->Object;
+		if (ObjectToRename == nullptr) continue;
+
+		FString OuterPath;
+		Entry.Key.Split(".", &OuterPath, nullptr, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+		
+
+		FString ExportName = Entry.Value->Name.ToString();
+
+		if (OuterPath.Len() && OuterPath != Entry.Key) {
+			FUObjectExport** OuterEntry = ObjectsByNamePath.Find(OuterPath);
+			if (OuterEntry) {
+				FString PathBefore = ObjectToRename->GetPathName();
+
+				FUObjectExport* Outer = *OuterEntry;
+				ObjectToRename->Rename(*ExportName, Outer->Object);
+
+				FString PathAfter = ObjectToRename->GetPathName();
+			}
+			else {
+				UE_LOG(LogTemp, Warning, TEXT("Could not find outer with path %s"), *OuterPath);
+			}
+		} else if (Entry.Value->Object != ParentAsset) {
+			ObjectToRename->Rename(*ExportName, ParentAsset);
+		}
+	}
 }
 
 void UObjectSerializer::DeserializeObjectProperties(const TSharedPtr<FJsonObject>& Properties, UObject* Object) const {

@@ -11,9 +11,11 @@ bool IDataAssetImporter::Import() {
 	ObjectSerializer->SetExportForDeserialization(JsonObject, DataAsset);
 	ObjectSerializer->ParentAsset = DataAsset;
 
-	ObjectSerializer->DeserializeExports(AllJsonObjects);
+	ObjectSerializer->DeserializeExports(AllJsonObjects, false);
 
 	ObjectSerializer->DeserializeObjectProperties(AssetData, DataAsset);
+
+	ObjectSerializer->ResolveExportOuters();
 	
 	return OnAssetCreation(DataAsset);
 }

@@ -28,6 +28,9 @@ UPropertySerializer::UPropertySerializer() {
 }
 
 void UPropertySerializer::DeserializePropertyValue(FProperty* Property, const TSharedRef<FJsonValue>& JsonValue, void* OutValue) {
+
+	UPackage* Package = this->ObjectSerializer->ParentAsset->GetPackage();
+
 	const FMapProperty* MapProperty = CastField<const FMapProperty>(Property);
 	const FSetProperty* SetProperty = CastField<const FSetProperty>(Property);
 	const FArrayProperty* ArrayProperty = CastField<const FArrayProperty>(Property);
@@ -139,9 +142,88 @@ void UPropertySerializer::DeserializePropertyValue(FProperty* Property, const TS
 		}
 
 		if (NewJsonValue->Type == EJson::Object) {
-			auto JsonValueAsObject = NewJsonValue->AsObject();
-			bool bUseDefaultLoadObject = !JsonValueAsObject->GetStringField(TEXT("ObjectName")).Contains(":ParticleModule");
 
+			auto JsonValueAsObject = NewJsonValue->AsObject();
+
+			FString ObjectName = JsonValueAsObject->GetStringField(TEXT("ObjectName"));
+			FString ObjectPath = JsonValueAsObject->GetStringField(TEXT("ObjectPath"));
+			FString ObjectType;
+			FString ObjectOuter;
+			FString ObjectExportIndex;
+			FString ObjectNamePath;
+
+			ObjectName.Split("'", &ObjectType, &ObjectName);
+			ObjectName.Split("'", &ObjectName, nullptr);
+
+			ObjectNamePath = ObjectName;
+
+			if (ObjectName.Contains(".")) {
+				ObjectName.Split(".", &ObjectOuter, &ObjectName);
+			}
+
+			if (ObjectName.Contains(":")) {
+				ObjectName.Split(":", nullptr, &ObjectName);
+			}
+
+			if (ObjectPath.Contains(".")) {
+				ObjectPath.Split(".", &ObjectPath, &ObjectExportIndex);
+			}
+
+			bool bUseDefaultLoadObject = !JsonValueAsObject->GetStringField(TEXT("ObjectName")).Contains(":ParticleModule");
+			if (Package->GetFName() == *ObjectPath) {
+
+				if (ObjectExportIndex.Len()) {
+					FUObjectExport& Export = ExportsContainer.Find(FCString::Atoi(*ObjectExportIndex));
+
+					if (Export.Object != nullptr) {
+						UObject* FoundObject = Export.Object;
+
+						if (FoundObject) {
+							ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
+						}
+						if (!Export.NamePath.Len()) {
+							Export.NamePath = ObjectNamePath;
+						}
+					} else{
+						UE_LOG(LogTemp, Warning, TEXT("Failed to find valid export object %s at index %s"), *ObjectNamePath, *ObjectExportIndex);
+					}
+				}
+				else {
+					FUObjectExport Export = ExportsContainer.Find(ObjectName);
+
+					if (Export.Object != nullptr) {
+						UObject* FoundObject = Export.Object;
+
+						if (FoundObject) {
+							ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
+						}
+					}
+					if (ObjectName.Contains(".")) {
+						TArray<FString> Parts;
+						ObjectName.ParseIntoArray(Parts, TEXT("."), true);
+
+						FString Penultimate = Parts.Num() > 1 ? Parts[Parts.Num() - 2] : TEXT("");
+						FString LastSegment = Parts.Num() > 0 ? Parts.Last() : TEXT("");
+
+						ObjectName = LastSegment;
+						ObjectOuter = Penultimate;
+					}
+
+					if (!ObjectOuter.IsEmpty()) {
+						if (ObjectOuter.Contains(":")) {
+							ObjectOuter.Split(":", nullptr, &ObjectOuter);
+						}
+
+						if (FUObjectExport Export = ExportsContainer.Find(ObjectName, ObjectOuter); Export.Object != nullptr) {
+							UObject* FoundObject = Export.Object;
+
+							if (FoundObject) {
+								ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
+							}
+						}
+					}
+				}
+			} else 
 			if (bUseDefaultLoadObject) {
 				/* Use IImporter to import the object */
 				IImporter* Importer = new IImporter();
@@ -179,67 +261,6 @@ void UPropertySerializer::DeserializePropertyValue(FProperty* Property, const TS
 							}
 							
 							ObjectSerializer->DeserializeObjectProperties(Properties, Object);
-						}
-					}
-				}
-			}
-
-			FString ObjectName = JsonValueAsObject->GetStringField(TEXT("ObjectName"));
-			FString ObjectPath = JsonValueAsObject->GetStringField(TEXT("ObjectPath"));
-			FString ObjectOuter;
-
-			if (ObjectName.Contains(".")) {
-				ObjectName.Split(".", &ObjectOuter, &ObjectName);
-				ObjectName.Split("'", &ObjectName, nullptr);
-			}
-
-			if (ObjectName.Contains(":")) {
-				ObjectName.Split(":", nullptr, &ObjectName);
-				ObjectName.Split("'", &ObjectName, nullptr);
-			}
-
-			if (FUObjectExport Export = ExportsContainer.Find(ObjectName); Export.Object != nullptr) {
-				UObject* FoundObject = Export.Object;
-
-				if (FoundObject) {
-					ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
-				}
-			}
-
-			if (ObjectName.Contains(".")) {
-				TArray<FString> Parts;
-				ObjectName.ParseIntoArray(Parts, TEXT("."), true);
-
-				FString Penultimate = Parts.Num() > 1 ? Parts[Parts.Num() - 2] : TEXT("");
-				FString LastSegment = Parts.Num() > 0 ? Parts.Last() : TEXT("");
-
-				ObjectName = LastSegment;
-				ObjectOuter = Penultimate;
-			}
-
-			if (!ObjectOuter.IsEmpty()) {
-				if (ObjectOuter.Contains(":")) {
-					ObjectOuter.Split(":", nullptr, &ObjectOuter);
-				}
-				
-				if (FUObjectExport Export = ExportsContainer.Find(ObjectName, ObjectOuter); Export.Object != nullptr) {
-					UObject* FoundObject = Export.Object;
-
-					if (FoundObject) {
-						ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
-					}
-				}
-			}
-
-			if (bFallbackToParentTrace) {
-				if (UObject* Parent = ObjectSerializer->ParentAsset) {
-					FString Name = Parent->GetName();
-
-					if (FUObjectExport Export = ExportsContainer.Find(ObjectName, Name); Export.Object != nullptr) {
-						UObject* FoundObject = Export.Object;
-
-						if (FoundObject) {
-							ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
 						}
 					}
 				}
