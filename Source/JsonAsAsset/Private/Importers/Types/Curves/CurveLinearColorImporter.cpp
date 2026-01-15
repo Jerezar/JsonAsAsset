@@ -10,6 +10,8 @@ bool ICurveLinearColorImporter::Import() {
 	UCurveLinearColorFactory* CurveFactory = NewObject<UCurveLinearColorFactory>();
 	UCurveLinearColor* LinearCurveAsset = Cast<UCurveLinearColor>(CurveFactory->FactoryCreateNew(UCurveLinearColor::StaticClass(), OutermostPkg, *AssetName, RF_Standalone | RF_Public, nullptr, GWarn));
 
+	GObjectSerializer->ParentAsset = LinearCurveAsset;
+
 	/* For each container, get keys */
 	for (int i = 0; i < FloatCurves.Num(); i++) {
 		TArray<TSharedPtr<FJsonValue>> Keys = FloatCurves[i]->AsObject()->GetArrayField(TEXT("Keys"));

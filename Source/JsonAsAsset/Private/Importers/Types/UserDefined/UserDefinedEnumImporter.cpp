@@ -9,6 +9,8 @@ bool IUserDefinedEnumImporter::Import() {
 	/* Create the UserDefinedEnum */
 	UUserDefinedEnum* UserDefinedEnum = NewObject<UUserDefinedEnum>(Package, *AssetName, RF_Public | RF_Standalone);
 	
+	GObjectSerializer->ParentAsset = UserDefinedEnum;
+
 	UserDefinedEnum->SetMetaData(TEXT("BlueprintType"), TEXT("true"));
 	UserDefinedEnum->Modify();
 

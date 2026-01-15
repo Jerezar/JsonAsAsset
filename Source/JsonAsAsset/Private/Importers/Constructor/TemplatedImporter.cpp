@@ -15,9 +15,11 @@ bool ITemplatedImporter<AssetType>::Import() {
 	ObjectSerializer->SetExportForDeserialization(JsonObject, Asset);
 	ObjectSerializer->ParentAsset = Asset;
 
-	ObjectSerializer->DeserializeExports(AllJsonObjects);
+	ObjectSerializer->DeserializeExports(AllJsonObjects, false);
 	
 	GetObjectSerializer()->DeserializeObjectProperties(AssetData, Asset);
+
+	ObjectSerializer->ResolveExportOuters();
 
 	return OnAssetCreation(Asset);
 }

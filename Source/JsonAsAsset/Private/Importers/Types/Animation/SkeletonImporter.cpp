@@ -30,6 +30,7 @@ bool ISkeletonImporter::Import() {
 		Skeleton->RemoveVirtualBones(VirtualBoneNames);
 		Skeleton->AnimRetargetSources.Empty();
 	}
+	GObjectSerializer->ParentAsset = Skeleton;
 
 	/* Deserialize Skeleton */
 	DeserializeExports(Skeleton);

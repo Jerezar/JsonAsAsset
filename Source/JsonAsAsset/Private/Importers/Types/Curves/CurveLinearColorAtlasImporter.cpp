@@ -9,6 +9,9 @@ bool ICurveLinearColorAtlasImporter::Import() {
 	float Height = 256;
 
 	UCurveLinearColorAtlas* Object = NewObject<UCurveLinearColorAtlas>(Package, UCurveLinearColorAtlas::StaticClass(), *AssetName, RF_Public | RF_Standalone);
+
+	GObjectSerializer->ParentAsset = Object;
+
 	Object->Source.Init(Width, Height, 1, 1, TSF_RGBA16F);
 	const int32 TextureDataSize = Object->Source.CalcMipSize(0);
 	Object->SrcData.AddUninitialized(TextureDataSize);

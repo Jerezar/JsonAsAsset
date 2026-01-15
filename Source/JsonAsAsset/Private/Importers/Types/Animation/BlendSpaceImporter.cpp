@@ -9,7 +9,8 @@ bool IBlendSpaceImporter::Import() {
 #else
 	UBlendSpaceBase* BlendSpace = NewObject<UBlendSpaceBase>(Package, AssetClass, *AssetName, RF_Public | RF_Standalone);
 #endif
-	
+	GObjectSerializer->ParentAsset = BlendSpace;
+
 	BlendSpace->Modify();
 	
 	GetObjectSerializer()->DeserializeObjectProperties(AssetData, BlendSpace);

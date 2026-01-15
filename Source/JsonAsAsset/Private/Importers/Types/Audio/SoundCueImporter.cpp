@@ -6,6 +6,7 @@
 bool ISoundCueImporter::Import() {
 	/* Create Sound Cue */
 	USoundCue* SoundCue = NewObject<USoundCue>(Package, *AssetName, RF_Public | RF_Standalone);
+	GObjectSerializer->ParentAsset = SoundCue;
 	
 	SoundCue->PreEditChange(nullptr);
 	

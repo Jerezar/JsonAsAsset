@@ -8,6 +8,8 @@ bool IMaterialFunctionImporter::Import() {
 	UMaterialFunctionFactoryNew* MaterialFunctionFactory = NewObject<UMaterialFunctionFactoryNew>();
 	UMaterialFunction* MaterialFunction = Cast<UMaterialFunction>(MaterialFunctionFactory->FactoryCreateNew(UMaterialFunction::StaticClass(), OutermostPkg, *AssetName, RF_Standalone | RF_Public, nullptr, GWarn));
 
+	GObjectSerializer->ParentAsset = MaterialFunction;
+
 	/* Empty all expressions, we create them */
 #if ENGINE_UE5
 	MaterialFunction->GetExpressionCollection().Empty();

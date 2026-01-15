@@ -45,6 +45,8 @@ bool IAnimationBaseImporter::Import() {
 		CastedAnimSequence->Notifies.Empty();
 	}
 
+	GObjectSerializer->ParentAsset = CastedAnimSequence ? CastedAnimSequence : AnimSequenceBase;
+
 	UObjectSerializer* ObjectSerializer = GetObjectSerializer();
 	ObjectSerializer->SetExportForDeserialization(JsonObject, AnimSequenceBase);
 	ObjectSerializer->ParentAsset = AnimSequenceBase;

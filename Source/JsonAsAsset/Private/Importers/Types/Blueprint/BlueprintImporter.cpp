@@ -116,6 +116,7 @@ bool IBlueprintImporter::Import() {
 	}
 
 	if (!Blueprint) return false;
+	GObjectSerializer->ParentAsset = Blueprint;
 
 	if (AssetData->HasTypedField<EJson::Array>("Interfaces")) {
 		if (Blueprint->ImplementedInterfaces.Num()) {

@@ -15,6 +15,8 @@ bool IPhysicsAssetImporter::Import() {
 
 	UPhysicsAsset* PhysicsAsset = NewObject<UPhysicsAsset>(Package, UPhysicsAsset::StaticClass(), *AssetName, RF_Public | RF_Standalone);
 
+	GObjectSerializer->ParentAsset = PhysicsAsset;
+
 	TMap<FName, FExportData> Exports = CreateExports();
 	
 	/* SkeletalBodySetups ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */

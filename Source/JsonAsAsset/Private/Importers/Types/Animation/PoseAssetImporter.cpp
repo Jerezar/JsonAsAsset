@@ -6,6 +6,8 @@
 bool IPoseAssetImporter::Import() {
 	PoseAsset = NewObject<UPoseAsset>(OutermostPkg, UPoseAsset::StaticClass(), *AssetName, RF_Standalone | RF_Public);
 
+	GObjectSerializer->ParentAsset = PoseAsset;
+
 	/* Set Skeleton, so we can use it in the uncooking process */
 	GetObjectSerializer()->DeserializeObjectProperties(KeepPropertiesShared(AssetData,
 	{

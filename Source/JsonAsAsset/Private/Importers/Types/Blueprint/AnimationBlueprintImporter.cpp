@@ -38,6 +38,7 @@ bool IAnimationBlueprintImporter::Import() {
 	}
 
 	if (!AnimBlueprint) return false;
+	GObjectSerializer->ParentAsset = AnimBlueprint;
 
 	const TSharedPtr<FJsonObject> RootAnimNodeDefaults = GetExportStartingWith("Default__", "Name", AllJsonObjects);
 	if (!RootAnimNodeDefaults.IsValid()) return false;

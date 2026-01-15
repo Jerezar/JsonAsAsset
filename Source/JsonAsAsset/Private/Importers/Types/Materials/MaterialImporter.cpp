@@ -17,6 +17,8 @@ bool IMaterialImporter::Import() {
 	UMaterialFactoryNew* MaterialFactory = NewObject<UMaterialFactoryNew>();
 	UMaterial* Material = Cast<UMaterial>(MaterialFactory->FactoryCreateNew(UMaterial::StaticClass(), OutermostPkg, *AssetName, RF_Standalone | RF_Public, nullptr, GWarn));
 
+	GObjectSerializer->ParentAsset = Material;
+
 	/* Clear any default expressions the engine adds */
 #if ENGINE_UE5
 	Material->GetExpressionCollection().Empty();

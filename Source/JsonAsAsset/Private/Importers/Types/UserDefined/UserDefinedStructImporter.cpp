@@ -34,6 +34,8 @@ static const TMap<FString, EPinContainerType> ContainerTypeMap = {
 bool IUserDefinedStructImporter::Import() {
     UUserDefinedStruct* UserDefinedStruct = FStructureEditorUtils::CreateUserDefinedStruct(Package, *AssetName, RF_Standalone | RF_Public | RF_Transactional);
 
+    GObjectSerializer->ParentAsset = UserDefinedStruct;
+
     DefaultProperties = AssetData->GetObjectField(TEXT("DefaultProperties"));
     GetObjectSerializer()->DeserializeObjectProperties(KeepPropertiesShared(AssetData,
     {

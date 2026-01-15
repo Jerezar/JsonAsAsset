@@ -11,6 +11,8 @@ bool ICurveVectorImporter::Import() {
 	UCurveVectorFactory* CurveVectorFactory = NewObject<UCurveVectorFactory>();
 	UCurveVector* CurveVectorAsset = Cast<UCurveVector>(CurveVectorFactory->FactoryCreateNew(UCurveVector::StaticClass(), OutermostPkg, *AssetName, RF_Standalone | RF_Public, nullptr, GWarn));
 
+	GObjectSerializer->ParentAsset = CurveVectorAsset;
+
 	/* For each container, get keys */
 	for (int i = 0; i < FloatCurves.Num(); i++) {
 		TArray<TSharedPtr<FJsonValue>> Keys = FloatCurves[i]->AsObject()->GetArrayField(TEXT("Keys"));
