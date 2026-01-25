@@ -116,7 +116,6 @@ bool IBlueprintImporter::Import() {
 	}
 
 	if (!Blueprint) return false;
-	GObjectSerializer->ParentAsset = Blueprint;
 
 	if (AssetData->HasTypedField<EJson::Array>("Interfaces")) {
 		if (Blueprint->ImplementedInterfaces.Num()) {
@@ -308,6 +307,17 @@ bool IBlueprintImporter::Import() {
 		}
 	}
 
+	FKismetEditorUtilities::CompileBlueprint(
+		Blueprint,
+		EBlueprintCompileOptions::None
+	);
+
+	GObjectSerializer->SetupExports(AllJsonObjects);
+	GObjectSerializer->ParentAsset = Blueprint;
+	GObjectSerializer->SetExportForDeserialization(JsonObject, Blueprint);
+
+	
+
 	if (AssetData->HasTypedField<EJson::Object>("ClassDefaultObject")) {
 		const TSharedPtr<FJsonObject> DefaultObjectPath = AssetData->GetObjectField("ClassDefaultObject");
 		const TSharedPtr<FJsonValue> DefaultObjectItem = GetExportByObjectPath(DefaultObjectPath);
@@ -317,34 +327,29 @@ bool IBlueprintImporter::Import() {
 
 		const UBlueprintGeneratedClass* GeneratedClass = Cast<UBlueprintGeneratedClass>(Blueprint->GeneratedClass);
 
-		GObjectSerializer->Exports = AllJsonObjects;
+		GObjectSerializer->SetExportForDeserialization(DefaultObject, GeneratedClass->GetDefaultObject());
 		GObjectSerializer->DeserializeObjectProperties(RemovePropertiesShared(DefaultObjectProps, {
 			"RootComponent"
 			}), GeneratedClass->GetDefaultObject());
 	}
 
 	
-
 	GObjectSerializer->DeserializeObjectProperties(RemovePropertiesShared(AssetData, {
 		"SuperStruct",
 		"Super",
+		"bCooked",
+		"FuncMap",
+		"Children",
+		"ChildProperties",
+		"UberGraphFunction",
 		"Interfaces",
 		"Timelines",
-		"FuncMap",
-		"ChildProperties",
-		"bCooked",
-		"Children",
-		"UberGraphFunction",
 		"UberGraphFramePointerProperty",
 		"SimpleConstructionScript",
 		"InheritableComponentHandler"
 		}), Blueprint);
 
-
-	FKismetEditorUtilities::CompileBlueprint(
-		Blueprint,
-		EBlueprintCompileOptions::None
-	);
+	GObjectSerializer->ResolveExportOuters();
 
 	return OnAssetCreation(Blueprint);
 

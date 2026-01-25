@@ -27,6 +27,7 @@ bool IDataTableImporter::Import() {
 	}
 
 	/* Access Property Serializer */
+	GetObjectSerializer()->ParentAsset = DataTable;
 	UPropertySerializer* ObjectPropertySerializer = GetObjectSerializer()->GetPropertySerializer();
 	TSharedPtr<FJsonObject> RowData = AssetData->GetObjectField(TEXT("Rows"));
 

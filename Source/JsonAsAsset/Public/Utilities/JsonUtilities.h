@@ -26,6 +26,40 @@ struct FExportData {
 	FJsonObject* Json;
 };
 
+struct FExportObjectPath {
+	FExportObjectPath(const FString ObjectName, const FString ObjectPath) {
+		FString _TypeName;
+		FString _NamePath;
+		FString _PackagePath;
+		FString _ExportIndex;
+
+		ObjectName.Split("'", &_TypeName, &_NamePath);
+		_NamePath.Split("'", &_NamePath, nullptr);
+
+		ObjectPath.Split(".", &_PackagePath, &_ExportIndex);
+
+		Type = FName(_TypeName);
+		NamePath = _NamePath;
+		Package = FName(_PackagePath);
+		ExportIndex = _ExportIndex.Len() ? FCString::Atoi(*_ExportIndex) : -1;
+	}
+
+	static bool IsPath(const TSharedPtr<FJsonObject>& Json) {
+		return Json->HasTypedField<EJson::String>("ObjectName") && Json->HasTypedField<EJson::String>("ObjectPath");
+	}
+
+	static bool IsPath(const TSharedPtr<FJsonValue>& JsonValue) {
+		if (JsonValue->Type == EJson::Object) return FExportObjectPath::IsPath(JsonValue->AsObject());
+		return false;
+	}
+
+	FName Type;
+	FString NamePath;
+
+	FName Package;
+	int ExportIndex;
+};
+
 /* Conversion Functions ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 inline FVector ObjectToVector(const FJsonObject* Object) {
 	return FVector(Object->GetNumberField(TEXT("X")), Object->GetNumberField(TEXT("Y")), Object->GetNumberField(TEXT("Z")));

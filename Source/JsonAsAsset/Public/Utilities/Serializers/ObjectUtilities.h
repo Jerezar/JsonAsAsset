@@ -39,6 +39,9 @@ public:
     TArray<TSharedPtr<FJsonValue>> Exports;
 
     UPROPERTY()
+    FName ImportPackage;
+
+    UPROPERTY()
     TArray<FString> ExportsToNotDeserialize;
 
     TArray<FString> PathsToNotDeserialize;

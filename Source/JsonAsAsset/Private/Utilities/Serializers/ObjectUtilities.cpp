@@ -19,7 +19,7 @@ PRAGMA_DISABLE_OPTIMIZATION
 
 /* ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 
-UObjectSerializer::UObjectSerializer(): ParentAsset(nullptr), PropertySerializer(nullptr) {
+UObjectSerializer::UObjectSerializer(): ParentAsset(nullptr), PropertySerializer(nullptr), ImportPackage("") {
 }
 
 void UObjectSerializer::SetupExports(const TArray<TSharedPtr<FJsonValue>>& InObjects) {
@@ -164,38 +164,48 @@ void UObjectSerializer::DeserializeExport(FUObjectExport& Export, TMap<TSharedPt
 
 void UObjectSerializer::ResolveExportOuters()
 {
-	TMap<FString, FUObjectExport*> ObjectsByNamePath;
+	TMap<FString, UObject*> ObjectsByNamePath;
 	for (FUObjectExport& Export : PropertySerializer->ExportsContainer.Exports) {
-		ObjectsByNamePath.Add({ Export.NamePath, &Export });
+		ObjectsByNamePath.Add({ Export.NamePath, Export.Object });
+	}
+	for (TPair<FString, UObject*> TopLevelAsset : ConstructedObjects) {
+		ObjectsByNamePath.Add(TopLevelAsset);
 	}
 
 	UE_LOG(LogTemp, Warning, TEXT("Reparenting %d exports"), ObjectsByNamePath.Num());
 	
 
-	for (TPair<FString, FUObjectExport*> Entry : ObjectsByNamePath) {
-		UObject* ObjectToRename = Entry.Value->Object;
+	for (TPair<FString, UObject*> Entry : ObjectsByNamePath) {
+		UObject* ObjectToRename = Entry.Value;
+
 		if (ObjectToRename == nullptr) continue;
 
 		FString OuterPath;
-		Entry.Key.Split(".", &OuterPath, nullptr, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
-		
+		FString ExportName;
+		if (Entry.Key.Contains(".")) {
+			Entry.Key.Split(".", &OuterPath, &ExportName, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+		}
+		else if (Entry.Key.Contains(":")) {
+			Entry.Key.Split(":", &OuterPath, &ExportName, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+		}
 
-		FString ExportName = Entry.Value->Name.ToString();
+		if (!OuterPath.Len()) continue; //no need to rename top level assets
 
-		if (OuterPath.Len() && OuterPath != Entry.Key) {
-			FUObjectExport** OuterEntry = ObjectsByNamePath.Find(OuterPath);
-			if (OuterEntry) {
-				FString PathBefore = ObjectToRename->GetPathName();
+		UObject** OuterEntry = ObjectsByNamePath.Find(OuterPath);
 
-				FUObjectExport* Outer = *OuterEntry;
-				ObjectToRename->Rename(*ExportName, Outer->Object);
 
-				FString PathAfter = ObjectToRename->GetPathName();
-			}
-			else {
-				UE_LOG(LogTemp, Warning, TEXT("Could not find outer with path %s"), *OuterPath);
-			}
-		} else if (Entry.Value->Object != ParentAsset) {
+		UE_LOG(LogTemp, Warning, TEXT("%s has outer %s"), *(Entry.Key), *OuterPath);
+
+		if (OuterEntry && (*OuterEntry)){
+			FString PathBefore = ObjectToRename->GetPathName();
+
+			UObject* Outer = *OuterEntry;
+			ObjectToRename->Rename(*ExportName, Outer);
+
+			FString PathAfter = ObjectToRename->GetPathName();
+		}
+		else if (ObjectToRename != ParentAsset) {
+			UE_LOG(LogTemp, Warning, TEXT("Could not find outer with path %s, reparenting to main asset"), *OuterPath);
 			ObjectToRename->Rename(*ExportName, ParentAsset);
 		}
 	}

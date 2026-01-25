@@ -140,6 +140,24 @@ TMap<FString, TArray<FString>> ImporterTemplatedTypes = {
 
 bool IImporter::ReadExportsAndImport(TArray<TSharedPtr<FJsonValue>> Exports, FString File, const bool bHideNotifications) {
 
+	UJsonAsAssetSettings* Settings = GetSettings();
+	FString ExportDirectory = Settings->ExportDirectory.Path;
+
+
+	FString FilePathRelativeToExport = FPaths::SetExtension(File, "");
+	if (!FPaths::MakePathRelativeTo(FilePathRelativeToExport, *ExportDirectory)) {
+		FilePathRelativeToExport = "";
+	}
+	else {
+
+		int GameContentPos = FilePathRelativeToExport.Find("Content/");
+
+		if (GameContentPos >= 0) {
+			FilePathRelativeToExport = "/Game/" + FilePathRelativeToExport.RightChop(GameContentPos + strlen("Content/"));
+		}
+	}
+
+
 	/* Convert from relative path to full path */
 	if (FPaths::IsRelative(File)) File = FPaths::ConvertRelativePathToFull(File);
 
@@ -150,7 +168,6 @@ bool IImporter::ReadExportsAndImport(TArray<TSharedPtr<FJsonValue>> Exports, FSt
 	UPackage* LocalOutermostPkg;
 	UPackage* LocalPackage = FAssetUtilities::CreateAssetPackage(PackageName, File, LocalOutermostPkg);
 
-	UE_LOG(LogTemp, Warning, TEXT("import package %s"), *(LocalPackage->GetFName().ToString()));
 
 	for (const TSharedPtr<FJsonValue>& ExportPtr : Exports) {
 		TSharedPtr<FJsonObject> DataObject = ExportPtr->AsObject();
@@ -198,6 +215,8 @@ bool IImporter::ReadExportsAndImport(TArray<TSharedPtr<FJsonValue>> Exports, FSt
 				Name, File, DataObject, LocalPackage, LocalOutermostPkg, Exports, Class
 			);
 		}
+
+		Importer->GetObjectSerializer()->ImportPackage = FName(*FilePathRelativeToExport);
 
 		/* Import the asset ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ */
 		bool Successful = false; {

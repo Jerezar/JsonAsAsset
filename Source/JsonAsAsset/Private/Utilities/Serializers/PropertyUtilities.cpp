@@ -29,7 +29,7 @@ UPropertySerializer::UPropertySerializer() {
 
 void UPropertySerializer::DeserializePropertyValue(FProperty* Property, const TSharedRef<FJsonValue>& JsonValue, void* OutValue) {
 
-	UPackage* Package = this->ObjectSerializer->ParentAsset->GetPackage();
+	FName ImportPackage = ObjectSerializer->ImportPackage;
 
 	const FMapProperty* MapProperty = CastField<const FMapProperty>(Property);
 	const FSetProperty* SetProperty = CastField<const FSetProperty>(Property);
@@ -139,93 +139,60 @@ void UPropertySerializer::DeserializePropertyValue(FProperty* Property, const TS
 
 		if (NewJsonValue->IsNull()) {
 			ObjectProperty->SetObjectPropertyValue(OutValue, nullptr);
-		}
-
-		if (NewJsonValue->Type == EJson::Object) {
+		} 
+		else if (NewJsonValue->Type == EJson::Object) {
 
 			auto JsonValueAsObject = NewJsonValue->AsObject();
 
-			FString ObjectName = JsonValueAsObject->GetStringField(TEXT("ObjectName"));
-			FString ObjectPath = JsonValueAsObject->GetStringField(TEXT("ObjectPath"));
-			FString ObjectType;
-			FString ObjectOuter;
-			FString ObjectExportIndex;
-			FString ObjectNamePath;
+			FExportObjectPath ExportPath = FExportObjectPath(JsonValueAsObject->GetStringField(TEXT("ObjectName")), JsonValueAsObject->GetStringField(TEXT("ObjectPath")));
 
-			ObjectName.Split("'", &ObjectType, &ObjectName);
-			ObjectName.Split("'", &ObjectName, nullptr);
-
-			ObjectNamePath = ObjectName;
-
-			if (ObjectName.Contains(".")) {
-				ObjectName.Split(".", &ObjectOuter, &ObjectName);
-			}
-
-			if (ObjectName.Contains(":")) {
-				ObjectName.Split(":", nullptr, &ObjectName);
-			}
-
-			if (ObjectPath.Contains(".")) {
-				ObjectPath.Split(".", &ObjectPath, &ObjectExportIndex);
-			}
-
+			bool bIsFromImportedFile = (ImportPackage == ExportPath.Package);
 			bool bUseDefaultLoadObject = !JsonValueAsObject->GetStringField(TEXT("ObjectName")).Contains(":ParticleModule");
-			if (Package->GetFName() == *ObjectPath) {
 
-				if (ObjectExportIndex.Len()) {
-					FUObjectExport& Export = ExportsContainer.Find(FCString::Atoi(*ObjectExportIndex));
+			TSharedPtr<FJsonObject>	ExportItem = bIsFromImportedFile ? GetExport(JsonValueAsObject.Get(), ObjectSerializer->Exports) : nullptr;
+			FUObjectExport* Export = bIsFromImportedFile ? &(ExportsContainer.Find(ExportPath.ExportIndex)) : nullptr;
 
-					if (Export.Object != nullptr) {
-						UObject* FoundObject = Export.Object;
+			bool bMakeNewObjectExport = Export && !(Export->Position >= 0);
+			
+			if (bMakeNewObjectExport && ExportItem) {
+				UE_LOG(LogTemp, Warning, TEXT("Creating new export for %s at %d"), *ExportPath.NamePath, ExportPath.ExportIndex);
+				Export = &(ExportsContainer.Exports.Add_GetRef(
+					FUObjectExport(
+						FName(*ExportItem->GetStringField("Name")),
+						FName(ExportPath.Type),
+						FName(*ExportItem->GetStringField("Outer")),
+						ExportItem,
+						nullptr,
+						ObjectSerializer->ParentAsset,
+						ExportPath.ExportIndex
+					)
+				));
+			}
+			
 
-						if (FoundObject) {
-							ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
-						}
-						if (!Export.NamePath.Len()) {
-							Export.NamePath = ObjectNamePath;
-						}
-					} else{
-						UE_LOG(LogTemp, Warning, TEXT("Failed to find valid export object %s at index %s"), *ObjectNamePath, *ObjectExportIndex);
-					}
+			if (Export) {
+				Export->NamePath = ExportPath.NamePath;
+			}
+
+			//check if an already deserialized export for this exists
+			if (bIsFromImportedFile && (Export != nullptr)) {
+
+				Object = Export->Object;
+
+				if (Object) {
+					ObjectProperty->SetObjectPropertyValue(OutValue, Object);
 				}
+
 				else {
-					FUObjectExport Export = ExportsContainer.Find(ObjectName);
-
-					if (Export.Object != nullptr) {
-						UObject* FoundObject = Export.Object;
-
-						if (FoundObject) {
-							ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
-						}
-					}
-					if (ObjectName.Contains(".")) {
-						TArray<FString> Parts;
-						ObjectName.ParseIntoArray(Parts, TEXT("."), true);
-
-						FString Penultimate = Parts.Num() > 1 ? Parts[Parts.Num() - 2] : TEXT("");
-						FString LastSegment = Parts.Num() > 0 ? Parts.Last() : TEXT("");
-
-						ObjectName = LastSegment;
-						ObjectOuter = Penultimate;
-					}
-
-					if (!ObjectOuter.IsEmpty()) {
-						if (ObjectOuter.Contains(":")) {
-							ObjectOuter.Split(":", nullptr, &ObjectOuter);
-						}
-
-						if (FUObjectExport Export = ExportsContainer.Find(ObjectName, ObjectOuter); Export.Object != nullptr) {
-							UObject* FoundObject = Export.Object;
-
-							if (FoundObject) {
-								ObjectProperty->SetObjectPropertyValue(OutValue, FoundObject);
-							}
-						}
-					}
+					UE_LOG(LogTemp, Warning, TEXT("Failed to find valid export object %s at index %d"), *ExportPath.NamePath, ExportPath.ExportIndex);
 				}
-			} else 
-			if (bUseDefaultLoadObject) {
-				/* Use IImporter to import the object */
+			}
+
+			/* Use IImporter to import the object */
+			if (Object == nullptr && bUseDefaultLoadObject) {
+
+				UE_LOG(LogTemp, Warning, TEXT("No existing import for object %s, loading by name"), *ExportPath.NamePath);
+				
 				IImporter* Importer = new IImporter();
 
 				Importer->ParentObject = ObjectSerializer->ParentAsset;
@@ -252,19 +219,25 @@ void UPropertySerializer::DeserializePropertyValue(FProperty* Property, const TS
 
 				if (Object != nullptr) {
 					/* Get the export */
-					if (TSharedPtr<FJsonObject> Export = GetExport(JsonValueAsObject.Get(), ObjectSerializer->Exports)) {
-						if (Export->HasField(TEXT("Properties"))) {
-							TSharedPtr<FJsonObject> Properties = Export->GetObjectField(TEXT("Properties"));
+					if (ExportItem) {
+						if (ExportItem->HasField(TEXT("Properties"))) {
+							TSharedPtr<FJsonObject> Properties = ExportItem->GetObjectField(TEXT("Properties"));
 
-							if (Export->HasField(TEXT("LODData"))) {
-								Properties->SetArrayField(TEXT("LODData"), Export->GetArrayField(TEXT("LODData")));
+							if (ExportItem->HasField(TEXT("LODData"))) {
+								Properties->SetArrayField(TEXT("LODData"), ExportItem->GetArrayField(TEXT("LODData")));
 							}
 							
 							ObjectSerializer->DeserializeObjectProperties(Properties, Object);
 						}
 					}
 				}
+
+				if (Export != nullptr) {
+					Export->Object = Object;
+				}
 			}
+
+			
 		}
 	}
 	else if (const FStructProperty* StructProperty = CastField<const FStructProperty>(Property)) {
