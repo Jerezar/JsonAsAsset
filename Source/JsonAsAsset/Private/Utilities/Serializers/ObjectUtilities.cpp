@@ -216,8 +216,11 @@ void UObjectSerializer::DeserializeObjectProperties(const TSharedPtr<FJsonObject
 
 	const UClass* ObjectClass = Object->GetClass();
 
+	int PropertyIndex = 0;
+
 	for (FProperty* Property = ObjectClass->PropertyLink; Property; Property = Property->PropertyLinkNext) {
 		const FString PropertyName = Property->GetName();
+		const FString PropertyNameIndexed = PropertyName + "[" + FString::FromInt(PropertyIndex) + "]";
 
 		if (!PropertySerializer->ShouldDeserializeProperty(Property)) continue;
 
@@ -236,13 +239,16 @@ void UObjectSerializer::DeserializeObjectProperties(const TSharedPtr<FJsonObject
 			}
 		}
 		
-		if (Properties->HasField(PropertyName) && !HasHandledProperty && PropertyName != "LODParentPrimitive") {
-			const TSharedPtr<FJsonValue>& ValueObject = Properties->Values.FindChecked(PropertyName);
+		if ((Properties->HasField(PropertyName) || Properties->HasField(PropertyNameIndexed)) && !HasHandledProperty && PropertyName != "LODParentPrimitive") {
+			const FString SearchField = Properties->HasField(PropertyName) ? PropertyName : PropertyNameIndexed;
+			const TSharedPtr<FJsonValue>& ValueObject = Properties->Values.FindChecked(SearchField);
 
 			if (Property->ArrayDim == 1 || ValueObject->Type == EJson::Array) {
 				PropertySerializer->DeserializePropertyValue(Property, ValueObject.ToSharedRef(), PropertyValue);
+
 			}
 		}
+		PropertyIndex++;
 	}
 
 	/* this is a use case for importing maps and parsing static mesh components
