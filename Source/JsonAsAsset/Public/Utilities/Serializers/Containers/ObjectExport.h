@@ -12,7 +12,7 @@ struct FUObjectExport {
 	FName Name;
 	FName Type;
 	FName Outer;
-	FString NamePath;
+	FName NamePath;
 
 	/* The json object of the expression, this is not Properties */
 	TSharedPtr<FJsonObject> JsonObject;

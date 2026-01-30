@@ -149,13 +149,23 @@ void UPropertySerializer::DeserializePropertyValue(FProperty* Property, const TS
 			bool bIsFromImportedFile = (ImportPackage == ExportPath.Package);
 			bool bUseDefaultLoadObject = !JsonValueAsObject->GetStringField(TEXT("ObjectName")).Contains(":ParticleModule");
 
-			TSharedPtr<FJsonObject>	ExportItem = bIsFromImportedFile ? GetExport(JsonValueAsObject.Get(), ObjectSerializer->Exports) : nullptr;
+			TSharedPtr<FJsonValue> ExportValue = (bIsFromImportedFile && ObjectSerializer->Exports.IsValidIndex(ExportPath.ExportIndex)) ? ObjectSerializer->Exports[ExportPath.ExportIndex] : nullptr;
+			bool bValidJson = (ExportValue && (ExportValue != nullptr) && ExportValue.IsValid());
+
+			if (bIsFromImportedFile && !bValidJson) {
+				UE_LOG(LogTemp, Error, TEXT("Null export %s at %d. Why are you doing this to me?"), *(ExportPath.NamePath.ToString()), ExportPath.ExportIndex);
+			}
+
+			TSharedPtr<FJsonObject>	ExportItem = nullptr;
+
+			if (bValidJson) ExportItem = ExportValue->AsObject();
+
 			FUObjectExport* Export = bIsFromImportedFile ? &(ExportsContainer.Find(ExportPath.ExportIndex)) : nullptr;
 
 			bool bMakeNewObjectExport = Export && !(Export->Position >= 0);
 			
 			if (bMakeNewObjectExport && ExportItem) {
-				UE_LOG(LogTemp, Warning, TEXT("Creating new export for %s at %d"), *ExportPath.NamePath, ExportPath.ExportIndex);
+				UE_LOG(LogTemp, Warning, TEXT("Creating new export for %s at %d"), *(ExportPath.NamePath.ToString()), ExportPath.ExportIndex);
 				Export = &(ExportsContainer.Exports.Add_GetRef(
 					FUObjectExport(
 						FName(*ExportItem->GetStringField("Name")),
@@ -184,14 +194,14 @@ void UPropertySerializer::DeserializePropertyValue(FProperty* Property, const TS
 				}
 
 				else {
-					UE_LOG(LogTemp, Warning, TEXT("Failed to find valid export object %s at index %d"), *ExportPath.NamePath, ExportPath.ExportIndex);
+					UE_LOG(LogTemp, Warning, TEXT("Failed to find valid export object %s at index %d"), *(ExportPath.NamePath.ToString()), ExportPath.ExportIndex);
 				}
 			}
 
 			/* Use IImporter to import the object */
 			if (Object == nullptr && bUseDefaultLoadObject) {
 
-				UE_LOG(LogTemp, Warning, TEXT("No existing import for object %s, loading by name"), *ExportPath.NamePath);
+				UE_LOG(LogTemp, Warning, TEXT("No existing import for object %s, loading by name"), *(ExportPath.NamePath.ToString()));
 				
 				IImporter* Importer = new IImporter();
 

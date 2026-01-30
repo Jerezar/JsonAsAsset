@@ -39,7 +39,7 @@ struct FExportObjectPath {
 		ObjectPath.Split(".", &_PackagePath, &_ExportIndex);
 
 		Type = FName(_TypeName);
-		NamePath = _NamePath;
+		NamePath = FName(_NamePath);
 		Package = FName(_PackagePath);
 		ExportIndex = _ExportIndex.Len() ? FCString::Atoi(*_ExportIndex) : -1;
 	}
@@ -54,7 +54,7 @@ struct FExportObjectPath {
 	}
 
 	FName Type;
-	FString NamePath;
+	FName NamePath;
 
 	FName Package;
 	int ExportIndex;

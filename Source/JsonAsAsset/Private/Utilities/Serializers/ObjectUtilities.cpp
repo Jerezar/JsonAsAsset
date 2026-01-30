@@ -164,37 +164,38 @@ void UObjectSerializer::DeserializeExport(FUObjectExport& Export, TMap<TSharedPt
 
 void UObjectSerializer::ResolveExportOuters()
 {
-	TMap<FString, UObject*> ObjectsByNamePath;
+	TMap<FName, UObject*> ObjectsByNamePath;
 	for (FUObjectExport& Export : PropertySerializer->ExportsContainer.Exports) {
 		ObjectsByNamePath.Add({ Export.NamePath, Export.Object });
 	}
 	for (TPair<FString, UObject*> TopLevelAsset : ConstructedObjects) {
-		ObjectsByNamePath.Add(TopLevelAsset);
+		ObjectsByNamePath.Add({FName(TopLevelAsset.Key), TopLevelAsset.Value});
 	}
 
 	UE_LOG(LogTemp, Warning, TEXT("Reparenting %d exports"), ObjectsByNamePath.Num());
 	
 
-	for (TPair<FString, UObject*> Entry : ObjectsByNamePath) {
+	for (TPair<FName, UObject*> Entry : ObjectsByNamePath) {
 		UObject* ObjectToRename = Entry.Value;
 
 		if (ObjectToRename == nullptr) continue;
 
+		FString NamePath = Entry.Key.ToString();
 		FString OuterPath;
 		FString ExportName;
-		if (Entry.Key.Contains(".")) {
-			Entry.Key.Split(".", &OuterPath, &ExportName, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+		if (NamePath.Contains(".")) {
+			NamePath.Split(".", &OuterPath, &ExportName, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
 		}
-		else if (Entry.Key.Contains(":")) {
-			Entry.Key.Split(":", &OuterPath, &ExportName, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+		else if (NamePath.Contains(":")) {
+			NamePath.Split(":", &OuterPath, &ExportName, ESearchCase::CaseSensitive, ESearchDir::FromEnd);
 		}
 
 		if (!OuterPath.Len()) continue; //no need to rename top level assets
 
-		UObject** OuterEntry = ObjectsByNamePath.Find(OuterPath);
+		UObject** OuterEntry = ObjectsByNamePath.Find(FName(OuterPath));
 
 
-		UE_LOG(LogTemp, Warning, TEXT("%s has outer %s"), *(Entry.Key), *OuterPath);
+		UE_LOG(LogTemp, Warning, TEXT("%s has outer %s"), *NamePath, *OuterPath);
 
 		if (OuterEntry && (*OuterEntry)){
 			FString PathBefore = ObjectToRename->GetPathName();

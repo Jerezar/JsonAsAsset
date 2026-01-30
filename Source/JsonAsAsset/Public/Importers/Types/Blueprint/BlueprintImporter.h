@@ -49,6 +49,9 @@ protected:
 
 	TSharedPtr<FJsonObject> DefaultObjectProperties;
 
+	TMap<FName, TSharedPtr<FJsonObject>> AddedComponentProperties;
+	TMap<FName, TSharedPtr<FJsonObject>> InheritedComponentProperties;
+
 	bool bIsPreExisting;
 	bool bFailedImport;
 };

@@ -3,6 +3,7 @@
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Engine/SimpleConstructionScript.h"
+#include "Engine/InheritableComponentHandler.h"
 #include "EdGraphSchema_K2.h"
 
 #include "K2Node_Timeline.h"
@@ -27,6 +28,14 @@ CPF_Parm | CPF_ConstParm | CPF_ReferenceParm | CPF_OutParm |
 CPF_Net | CPF_RepNotify;
 
 extern bool GShowBlueprintImporterWarning = true;
+
+UObject* MakeTransientTemplateCopy(UObject* ComponentTemplate) {
+	UClass* ComponentClass = ComponentTemplate->GetClass();
+
+	UObject* TransientComponent = NewObject< UObject>(GetTransientPackage(), ComponentClass, ComponentTemplate->GetFName(), RF_Transient);
+
+	return TransientComponent;
+}
 
 IBlueprintImporter::~IBlueprintImporter()
 {
@@ -166,7 +175,55 @@ bool IBlueprintImporter::Import() {
 			return false;
 		}
 	}
+	
+	//Mark inherited components for deserialization
+	if (AssetData->HasTypedField<EJson::Object>("InheritableComponentHandler")) {
+		UE_LOG(LogJson, Log, TEXT("Creating records for InheritableComponentHandler"));
+		const TSharedPtr<FJsonObject> InheritanceHandlerPath = AssetData->GetObjectField("InheritableComponentHandler");
+		const TSharedPtr<FJsonObject> InheritanceHandler = GetExportByObjectPath(InheritanceHandlerPath)->AsObject();
+		const TSharedPtr<FJsonObject> InheritanceHandlerProps = InheritanceHandler->GetObjectField("Properties");
+		
+		if (InheritanceHandlerProps->HasTypedField<EJson::Array>("Records")) {
+			const TArray<TSharedPtr<FJsonValue>> Records = InheritanceHandlerProps->GetArrayField("Records");
 
+			UInheritableComponentHandler* ComponentHandler = Blueprint->GetInheritableComponentHandler(true);
+
+			for (TSharedPtr<FJsonValue> Entry : Records) {
+				const TSharedPtr<FJsonObject> EntryItem = Entry->AsObject();
+
+				const TSharedPtr<FJsonObject> ComponentTemplatePath = EntryItem->GetObjectField("ComponentTemplate");
+				const TSharedPtr<FJsonObject> ComponentTemplateExport = GetExportByObjectPath(ComponentTemplatePath)->AsObject();
+				const TSharedPtr<FJsonObject> ComponentTemplateProps = ComponentTemplateExport->GetObjectField("Properties");
+
+				const TSharedPtr<FJsonObject> ComponentKey = EntryItem->GetObjectField("ComponentKey");
+
+				const FString VariableName = ComponentKey->GetStringField("SCSVariableName");
+				const FGuid VariableGuid = FGuid(ComponentKey->GetStringField("AssociatedGuid"));
+
+				UClass* OwnerClass = LoadClass(ComponentKey->GetObjectField("OwnerClass"));
+				UBlueprintGeneratedClass* OwnerAsBP = Cast< UBlueprintGeneratedClass>(OwnerClass);
+
+				if (OwnerAsBP == nullptr) {
+					UE_LOG(LogJson, Warning, TEXT("Failed to overwrite %s. Can only overwrite components from a BlueprintGeneratedClass"), *VariableName)
+					continue;
+				}
+
+				USCS_Node* ComponentToOverwrite = OwnerAsBP->SimpleConstructionScript->FindSCSNode(FName(VariableName));
+
+				if (ComponentToOverwrite == nullptr || ComponentToOverwrite->VariableGuid != VariableGuid) {
+					UE_LOG(LogJson, Warning, TEXT("Failed to overwrite %s. No matching SCS_Node"), *VariableName);
+					continue;
+				}
+
+				FComponentKey CreatedComponentKey = FComponentKey(ComponentToOverwrite);
+
+				UActorComponent* CreatedTemplate = ComponentHandler->CreateOverridenComponentTemplate(CreatedComponentKey);
+
+				InheritedComponentProperties.Add({ CreatedComponentKey.GetSCSVariableName(), ComponentTemplateProps});
+			}
+		}
+	}
+	
 	if (AssetData->HasTypedField<EJson::Array>("Timelines")) {
 		UE_LOG(LogJson, Log, TEXT("Adding timeline components."));
 		for (const TSharedPtr<FJsonValue> TimelinePathData : AssetData->GetArrayField("Timelines")) {
@@ -307,33 +364,12 @@ bool IBlueprintImporter::Import() {
 		}
 	}
 
-	FKismetEditorUtilities::CompileBlueprint(
-		Blueprint,
-		EBlueprintCompileOptions::None
-	);
 
 	GObjectSerializer->SetupExports(AllJsonObjects);
 	GObjectSerializer->ParentAsset = Blueprint;
 	GObjectSerializer->SetExportForDeserialization(JsonObject, Blueprint);
 
-	
-
-	if (AssetData->HasTypedField<EJson::Object>("ClassDefaultObject")) {
-		const TSharedPtr<FJsonObject> DefaultObjectPath = AssetData->GetObjectField("ClassDefaultObject");
-		const TSharedPtr<FJsonValue> DefaultObjectItem = GetExportByObjectPath(DefaultObjectPath);
-		const TSharedPtr<FJsonObject> DefaultObject = DefaultObjectItem->AsObject();
-		const TSharedPtr<FJsonObject> DefaultObjectProps = DefaultObject->GetObjectField("Properties");
-
-
-		const UBlueprintGeneratedClass* GeneratedClass = Cast<UBlueprintGeneratedClass>(Blueprint->GeneratedClass);
-
-		GObjectSerializer->SetExportForDeserialization(DefaultObject, GeneratedClass->GetDefaultObject());
-		GObjectSerializer->DeserializeObjectProperties(RemovePropertiesShared(DefaultObjectProps, {
-			"RootComponent"
-			}), GeneratedClass->GetDefaultObject());
-	}
-
-	
+	UE_LOG(LogJson, Log, TEXT("Deserializing properties for blueprint."));
 	GObjectSerializer->DeserializeObjectProperties(RemovePropertiesShared(AssetData, {
 		"SuperStruct",
 		"Super",
@@ -349,7 +385,77 @@ bool IBlueprintImporter::Import() {
 		"InheritableComponentHandler"
 		}), Blueprint);
 
+
+	if (InheritedComponentProperties.Num()) {
+		UE_LOG(LogJson, Log, TEXT("Deserializing properties for inherited components."));
+		for (TPair<FName, TSharedPtr<FJsonObject>> Entry : InheritedComponentProperties) {
+
+			UE_LOG(LogJson, Verbose, TEXT("Attempting to deserialize component %s"), *(Entry.Key.ToString()));
+
+			FComponentKey OverriddenKey = Blueprint->InheritableComponentHandler->FindKey(Entry.Key);
+
+			if (!OverriddenKey.GetAssociatedGuid().IsValid()) continue;
+
+			UObject* ComponentTemplate = Blueprint->InheritableComponentHandler->GetOverridenComponentTemplate(OverriddenKey);
+
+			UObject* TransientTemplate = MakeTransientTemplateCopy(ComponentTemplate);
+			GObjectSerializer->DeserializeObjectProperties(Entry.Value, TransientTemplate);
+
+
+			UEditorEngine::CopyPropertiesForUnrelatedObjects(TransientTemplate, ComponentTemplate);
+		}
+	}
+
+	if (AddedComponentProperties.Num()) {
+		UE_LOG(LogJson, Log, TEXT("Deserializing properties for newly added components."));
+
+		for (TPair<FName, TSharedPtr<FJsonObject>> Entry : AddedComponentProperties) {
+
+			UE_LOG(LogJson, Verbose, TEXT("Attempting to deserialize component %s"), *(Entry.Key.ToString()));
+
+			USCS_Node* ComponentNode = Blueprint->SimpleConstructionScript->FindSCSNode(Entry.Key);
+
+			if (ComponentNode == nullptr) continue;
+
+			UObject* ComponentTemplate = ComponentNode->ComponentTemplate;
+
+			UObject* TransientTemplate = MakeTransientTemplateCopy(ComponentTemplate);
+			GObjectSerializer->DeserializeObjectProperties(Entry.Value, TransientTemplate);
+
+
+			UEditorEngine::CopyPropertiesForUnrelatedObjects(TransientTemplate, ComponentTemplate);
+
+			FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+		}
+	}
+	
+
+	if (AssetData->HasTypedField<EJson::Object>("ClassDefaultObject") && Blueprint->GeneratedClass) {
+		const TSharedPtr<FJsonObject> DefaultObjectPath = AssetData->GetObjectField("ClassDefaultObject");
+		const TSharedPtr<FJsonValue> DefaultObjectItem = GetExportByObjectPath(DefaultObjectPath);
+		const TSharedPtr<FJsonObject> DefaultObject = DefaultObjectItem->AsObject();
+		const TSharedPtr<FJsonObject> DefaultObjectProps = DefaultObject->GetObjectField("Properties");
+
+
+		const UBlueprintGeneratedClass* GeneratedClass = Cast<UBlueprintGeneratedClass>(Blueprint->GeneratedClass);
+
+		UE_LOG(LogJson, Log, TEXT("Deserializing properties for class default object %s."), *(GeneratedClass->GetDefaultObject()->GetFName().ToString()))
+			GObjectSerializer->SetExportForDeserialization(DefaultObject, GeneratedClass->GetDefaultObject());
+		GObjectSerializer->DeserializeObjectProperties(RemovePropertiesShared(DefaultObjectProps, {
+			"RootComponent"
+			}), GeneratedClass->GetDefaultObject());
+	}
+
 	GObjectSerializer->ResolveExportOuters();
+
+
+
+	FKismetEditorUtilities::CompileBlueprint(
+		Blueprint,
+		EBlueprintCompileOptions::None
+	);
+
+
 
 	return OnAssetCreation(Blueprint);
 
@@ -546,7 +652,8 @@ USCS_Node* IBlueprintImporter::CreateNodeFromNodeItem(const TSharedPtr<FJsonObje
 	}
 
 	GeneratedPropertyNames.Add(VariableName);
-
+	AddedComponentProperties.Add({ CreatedNode->GetVariableName(), NodeProperties});
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
 	return CreatedNode;
 }
 
