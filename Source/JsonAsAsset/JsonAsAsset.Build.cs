@@ -62,6 +62,7 @@ public class JsonAsAsset : ModuleRules
 			"AnimGraphRuntime", 
 			"AnimGraph",
 			"BlueprintGraph",
+            "NiagaraEditor",
 
 #if UE_5_0_OR_LATER
 			/* Only Unreal Engine 5 */
